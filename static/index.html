@@ -4,18 +4,31 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
+  <meta name="description" content="Relay — a mission-control tower for webhook delivery. Live radar, signed legs, circuit breakers, dead-letter vault." />
   <title>Relay — control tower</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
 
-  <header class="tower-bar">
+  <div class="ambient" aria-hidden="true">
+    <div class="aurora a1"></div>
+    <div class="aurora a2"></div>
+    <div class="aurora a3"></div>
+    <div class="gridlines"></div>
+    <div class="scanlines"></div>
+  </div>
+
+  <header class="tower-bar" id="tower-bar">
     <div class="brand">
-      <svg class="beacon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-        <circle cx="16" cy="16" r="3.2" fill="currentColor"/>
-        <path d="M16 4a12 12 0 0 1 12 12M16 28A12 12 0 0 1 4 16M16 9.5A6.5 6.5 0 0 1 22.5 16M16 22.5A6.5 6.5 0 0 1 9.5 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-      </svg>
+      <span class="beacon-wrap" aria-hidden="true">
+        <span class="beacon-ring"></span>
+        <span class="beacon-ring r2"></span>
+        <svg class="beacon" viewBox="0 0 32 32" focusable="false">
+          <circle cx="16" cy="16" r="3.2" fill="currentColor"/>
+          <path d="M16 4a12 12 0 0 1 12 12M16 28A12 12 0 0 1 4 16M16 9.5A6.5 6.5 0 0 1 22.5 16M16 22.5A6.5 6.5 0 0 1 9.5 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </span>
       <div class="brand-text">
         <span class="brand-name">RELAY</span>
         <span class="brand-sub">control tower · webhook delivery</span>
@@ -26,6 +39,7 @@
       <span class="live-dot" id="live-dot" title="Stream status"></span>
       <span class="live-label" id="live-label">connecting…</span>
       <div class="ticker" id="ticker" aria-live="off"></div>
+      <span class="live-clock mono" id="live-clock" aria-hidden="true">--:--:--</span>
     </div>
 
     <div class="tower-actions">
@@ -33,40 +47,108 @@
       <button id="shortcuts-btn" class="icon-btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
       <button id="theme-toggle" class="icon-btn" aria-label="Toggle colour theme" title="Toggle theme (t)">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5 5 0 0 1-4.9 3.86 5 5 0 0 1-5-5 5 5 0 0 1 3.86-4.9A9.1 9.1 0 0 0 12 3Z" />
+          <path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5 5 0 0 1-4.9 3.86 5 5 0 0 1 3.86-4.9A9.1 9.1 0 0 0 12 3Z" />
         </svg>
       </button>
     </div>
   </header>
 
-  <div class="flight-path" aria-hidden="true"><span class="plane">✈</span></div>
+  <div class="mission-strip" role="region" aria-label="Tower readiness">
+    <div class="readiness-card panel-lite reveal">
+      <div class="ring-wrap" aria-hidden="true">
+        <svg class="ring" viewBox="0 0 84 84">
+          <circle class="ring-track" cx="42" cy="42" r="36"/>
+          <circle class="ring-fill" id="readiness-ring" cx="42" cy="42" r="36"/>
+        </svg>
+        <span class="ring-pct" id="readiness-pct">—</span>
+      </div>
+      <div class="readiness-copy">
+        <span class="strip-label">Tower readiness</span>
+        <strong id="readiness-title">Scanning the sky…</strong>
+        <span class="readiness-sub" id="readiness-sub">counting healthy transponders</span>
+      </div>
+    </div>
+
+    <div class="stat-card panel-lite reveal" style="--d:.05s">
+      <span class="stat-k">Transponders</span>
+      <span class="stat-v" id="stat-endpoints" data-count>0</span>
+      <span class="stat-s" id="stat-endpoints-sub">filed</span>
+    </div>
+    <div class="stat-card panel-lite reveal" style="--d:.1s">
+      <span class="stat-k">In flight</span>
+      <span class="stat-v" id="stat-pending" data-count>0</span>
+      <span class="stat-s" id="stat-pending-sub">pending legs</span>
+    </div>
+    <div class="stat-card panel-lite reveal" style="--d:.15s">
+      <span class="stat-k">Delivered</span>
+      <span class="stat-v ok" id="stat-success" data-count>0</span>
+      <span class="stat-s" id="stat-success-sub">signed &amp; acked</span>
+    </div>
+    <div class="stat-card panel-lite reveal warn" style="--d:.2s">
+      <span class="stat-k">Dead letters</span>
+      <span class="stat-v" id="stat-dead" data-count>0</span>
+      <span class="stat-s" id="stat-dead-sub">in the vault</span>
+    </div>
+
+    <div class="activity-card panel-lite reveal" style="--d:.25s">
+      <span class="strip-label">Signal activity</span>
+      <canvas id="activity-canvas" width="260" height="52" aria-hidden="true"></canvas>
+      <span class="activity-cap mono" id="activity-cap">listening…</span>
+    </div>
+  </div>
 
   <div class="shell">
-    <aside class="transponder-rail" aria-label="Endpoints">
-      <div class="rail-head">
-        <h2>Transponders</h2>
-        <span class="rail-count" id="endpoint-count"></span>
+    <aside class="transponder-rail reveal" aria-label="Endpoints" style="--d:.05s">
+      <div class="panel-lite rail-card">
+        <div class="rail-head">
+          <h2>Transponders</h2>
+          <span class="rail-count" id="endpoint-count"></span>
+        </div>
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.8-3.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="search" type="search" placeholder="Search transponders  ( / )" aria-label="Search endpoints" />
+        </div>
+        <ul id="endpoint-list" class="transponder-list" role="listbox" aria-label="Endpoints"></ul>
+        <button id="new-endpoint-btn" class="btn btn-beacon btn-block">+ Flight plan</button>
       </div>
-      <input id="search" type="search" placeholder="Search transponders  ( / )" aria-label="Search endpoints" />
-      <ul id="endpoint-list" class="transponder-list" role="listbox" aria-label="Endpoints"></ul>
-      <button id="new-endpoint-btn" class="btn btn-beacon">+ Flight plan</button>
+
+      <div class="panel-lite scope-card">
+        <div class="scope-head">
+          <span class="strip-label">Scope sweep</span>
+          <span class="scope-mode mono" id="scope-mode">TRACK</span>
+        </div>
+        <div class="scope-stage">
+          <canvas id="scope-canvas" width="520" height="520" aria-label="Radar scope showing endpoint contacts"></canvas>
+          <div class="scope-hud mono" aria-hidden="true">
+            <span class="hud-tl">RNG 60S</span><span class="hud-tr" id="hud-contacts">0 CONTACTS</span>
+            <span class="hud-bl">AZ TRACK</span><span class="hud-br" id="hud-clock">--:--:--</span>
+          </div>
+        </div>
+        <div class="scope-legend mono" aria-hidden="true">
+          <span><i class="lg ok"></i>closed</span><span><i class="lg warn"></i>half-open</span><span><i class="lg bad"></i>open</span><span><i class="lg off"></i>grounded</span>
+        </div>
+      </div>
     </aside>
 
     <main id="main" class="stage" tabindex="-1">
-      <section id="empty-state" class="empty">
-        <svg class="empty-radar" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
-          <circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="34"/><circle cx="60" cy="60" r="16"/>
-          <path d="M60 60 L104 28"/><circle cx="88" cy="42" r="4" fill="currentColor"/><circle cx="38" cy="78" r="3" fill="currentColor"/>
-        </svg>
+      <section id="empty-state" class="empty reveal">
+        <div class="empty-scope" aria-hidden="true">
+          <span class="es-ring"></span><span class="es-ring"></span><span class="es-ring"></span>
+          <span class="es-sweep"></span>
+          <svg class="empty-radar" viewBox="0 0 120 120" focusable="false">
+            <circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="34"/><circle cx="60" cy="60" r="16"/>
+            <path d="M60 60 L104 28"/><circle cx="88" cy="42" r="4" fill="currentColor"/><circle cx="38" cy="78" r="3" fill="currentColor"/>
+          </svg>
+        </div>
         <h1>No transponder selected</h1>
-        <p>Pick a transponder on the left, or file a new flight plan. Publishes, delivery ladders and the dead-letter vault live here.</p>
+        <p>Pick a transponder on the left, or file a new flight plan. Publishes, delivery ladders and the dead-letter vault live here — and the scope on the left is already watching.</p>
         <div class="empty-keys">
           <kbd>j</kbd>/<kbd>k</kbd> navigate &nbsp; <kbd>/</kbd> search &nbsp; <kbd>t</kbd> theme &nbsp; <kbd>p</kbd> transmit &nbsp; <kbd>?</kbd> help
         </div>
       </section>
 
       <section id="endpoint-detail" class="endpoint-detail" hidden>
-        <header class="detail-head">
+        <header class="detail-head reveal">
           <div class="detail-title">
             <span class="callsign" id="endpoint-callsign"></span>
             <h1 id="endpoint-name"></h1>
@@ -84,11 +166,39 @@
           </div>
         </header>
 
-        <p class="endpoint-description" id="endpoint-description"></p>
+        <div class="route-stage panel reveal" style="--d:.08s">
+          <div class="route-head">
+            <span class="strip-label">Route · tower → transponder</span>
+            <span class="route-state mono" id="route-state">IDLE LINK</span>
+          </div>
+          <div class="route-map" aria-hidden="true">
+            <svg class="route-svg" viewBox="0 0 640 120" preserveAspectRatio="none" focusable="false">
+              <defs>
+                <linearGradient id="route-grad" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stop-color="var(--accent)"/>
+                  <stop offset="55%" stop-color="var(--accent2)"/>
+                  <stop offset="100%" stop-color="var(--accent)"/>
+                </linearGradient>
+              </defs>
+              <path d="M40 84 C 200 20, 440 20, 600 60" fill="none" stroke="var(--line-strong)" stroke-width="1.5" stroke-dasharray="3 7" opacity=".65"/>
+              <path class="route-arc" d="M40 84 C 200 20, 440 20, 600 60" fill="none" stroke="url(#route-grad)" stroke-width="2.5" stroke-linecap="round"/>
+              <circle class="route-node tower" cx="40" cy="84" r="6"/>
+              <circle class="route-node target" cx="600" cy="60" r="6"/>
+              <circle class="route-pulse" cx="40" cy="84" r="6"/>
+              <circle class="route-pulse p2" cx="600" cy="60" r="6"/>
+            </svg>
+            <span class="route-node-label left mono">TOWER</span>
+            <span class="route-node-label right mono" id="route-label">TX</span>
+            <span class="route-plane" id="route-plane" aria-hidden="true">✈</span>
+          </div>
+        </div>
+
+        <p class="endpoint-description reveal" id="endpoint-description" style="--d:.12s"></p>
 
         <div class="grid-2">
-          <section class="panel transmit-pad">
-            <header class="panel-head"><span class="strip-label">TX · Transmit</span></header>
+          <section class="panel transmit-pad tx-panel reveal" style="--d:.16s" id="tx-panel">
+            <span class="tx-shock" id="tx-shock" aria-hidden="true"></span>
+            <header class="panel-head"><span class="strip-label">TX · Transmit</span><span class="tx-meter mono" id="tx-meter">READY</span></header>
             <div class="field">
               <label for="event-topic">Route / topic</label>
               <input id="event-topic" value="user.created" />
@@ -101,15 +211,15 @@
               <label for="event-idempotency">Flight-ref / idempotency key (optional)</label>
               <input id="event-idempotency" placeholder="idem_…" />
             </div>
-            <button id="publish-btn" class="btn btn-transmit">Transmit ▸</button>
+            <button id="publish-btn" class="btn btn-transmit btn-block">
+              <span class="btn-label">Transmit</span><span class="btn-arrow" aria-hidden="true">▸</span>
+              <span class="btn-sheen" aria-hidden="true"></span>
+            </button>
             <div id="publish-result" class="publish-result"></div>
           </section>
 
-          <section class="panel settings-pad">
-            <header class="panel-head">
-              <span class="strip-label">Flight plan · Settings</span>
-              <button id="save-endpoint-btn" class="btn btn-beacon btn-sm">File plan</button>
-            </header>
+          <section class="panel settings-pad reveal" style="--d:.2s">
+            <header class="panel-head"><span class="strip-label">Flight plan · Settings</span><button id="save-endpoint-btn" class="btn btn-beacon btn-sm">File plan</button></header>
             <div class="field">
               <label for="ep-url">Destination URL</label>
               <input id="ep-url" />
@@ -139,7 +249,7 @@
           </section>
         </div>
 
-        <section class="panel ladder-panel">
+        <section class="panel ladder-panel reveal" style="--d:.24s">
           <header class="panel-head">
             <span class="strip-label">Delivery ladder</span>
             <span class="panel-tools">
@@ -159,22 +269,27 @@
     </main>
 
     <aside class="vault-rail" aria-label="Dead letters and audit">
-      <section class="panel vault">
+      <section class="panel vault reveal" style="--d:.05s">
         <header class="panel-head">
           <span class="strip-label">Dead-letter vault</span>
           <button id="refresh-dead" class="btn btn-ghost btn-sm">Rescan</button>
         </header>
         <ul id="dead-list" class="vault-list"></ul>
       </section>
-      <section class="panel tape-panel">
-        <header class="panel-head">
-          <span class="strip-label">Tower tape · Audit</span>
-          <button id="refresh-audit" class="btn btn-ghost btn-sm">Rescan</button>
-        </header>
+      <section class="panel tape-panel reveal" style="--d:.1s">
+        <header class="panel-head"><span class="strip-label">Tower tape · Audit</span><button id="refresh-audit" class="btn btn-ghost btn-sm">Rescan</button></header>
         <ul id="audit-list" class="tape-list"></ul>
       </section>
     </aside>
   </div>
+
+  <footer class="tower-foot mono">
+    <span>RELAY v1.0 · CONTROL TOWER</span>
+    <span class="foot-sep">///</span><span>signed legs</span>
+    <span class="foot-sep">///</span><span>full-jitter backoff</span>
+    <span class="foot-sep">///</span><span>circuit breakers</span>
+    <span class="foot-sep">///</span><span class="foot-live" id="foot-live">feed: connecting</span>
+  </footer>
 
   <dialog id="shortcuts-dialog" class="dialog">
     <form method="dialog">

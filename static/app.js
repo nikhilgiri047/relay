@@ -68,8 +68,8 @@ function connectStream() {
     label.textContent = "stream unavailable";
     return;
   }
-  stream.onopen = () => { dot.className = "live-dot on"; label.textContent = "live · tower feed"; };
-  stream.onerror = () => { dot.className = "live-dot err"; label.textContent = "feed reconnecting…"; };
+  stream.onopen = () => { dot.className = "live-dot on"; label.textContent = "live · tower feed"; const f = $("#foot-live"); if (f) f.textContent = "feed: live"; };
+  stream.onerror = () => { dot.className = "live-dot err"; label.textContent = "feed reconnecting…"; const f = $("#foot-live"); if (f) f.textContent = "feed: reconnecting"; };
   stream.onmessage = (ev) => {
     let msg = null;
     try { msg = JSON.parse(ev.data); } catch { return; }
@@ -77,7 +77,7 @@ function connectStream() {
     if (Array.isArray(msg)) {
       // deliveries.snapshot
       const latest = msg[0];
-      if (latest) pushTicker(`${latest.status} ${latest.id} · try ${latest.attempt}`, latest.status);
+      if (latest) { const k = latest.id + latest.status + latest.attempt; if (k !== lastSnapKey) { lastSnapKey = k; pulseActivity(latest.status === "failed" || latest.status === "dead" ? 2 : 1); } pushTicker(`${latest.status} ${latest.id} · try ${latest.attempt}`, latest.status); }
       if (selectedId) loadDeliveries(true);
       loadDead(true);
       return;
@@ -123,6 +123,7 @@ function renderEndpoints() {
   list.querySelectorAll(".transponder").forEach((el) => {
     el.addEventListener("click", () => selectEndpoint(el.dataset.id));
   });
+  updateHud();
 }
 
 async function loadEndpoints(quiet = false) {
@@ -161,6 +162,9 @@ function renderDetail() {
   $("#ep-topics").value = (ep.topics || []).join(", ");
   $("#ep-timeout").value = ep.timeout ?? 10;
   $("#ep-max-attempts").value = ep.maxAttempts ?? 8;
+  const rl = $("#route-label"); if (rl) rl.textContent = callsign(ep.id);
+  const rs = $("#route-state"); if (rs) { rs.textContent = ep.enabled ? `LINK ${callsign(ep.id)}` : "GROUNDED"; rs.classList.toggle("live", !!ep.enabled); }
+  scopeSelectedId = ep.id;
 }
 
 function selectEndpoint(id) {
@@ -195,6 +199,7 @@ async function loadDeliveries(quiet = false) {
     deliveries = data.results || [];
     list.innerHTML = deliveries.length ? deliveries.map((d) => legHtml(d, d.status === "dead")).join("") : `<li class="empty-note">No legs flown yet. Transmit an event to dispatch the first leg.</li>`;
     bindReplay(list);
+    refreshStats();
   } catch (err) { toast(err.message); }
 }
 
@@ -206,6 +211,7 @@ async function loadDead(quiet = false) {
     dead = data.results || [];
     list.innerHTML = dead.length ? dead.map((d) => legHtml(d, true)).join("") : `<li class="empty-note">Vault empty — nothing has gone dead.</li>`;
     bindReplay(list);
+    refreshStats();
   } catch (err) { /* quiet background */ }
 }
 
@@ -242,14 +248,17 @@ async function publish() {
   if (idem) body.idempotencyKey = idem;
   const out = $("#publish-result");
   out.className = "publish-result"; out.textContent = "Transmitting…";
+  const pubBtn = $("#publish-btn"); if (pubBtn) pubBtn.classList.add("busy"); playTxPulse();
   try {
     const data = await api("/api/v1/events", { method: "POST", body: JSON.stringify(body) });
     out.className = "publish-result ok";
     out.textContent = data.duplicate ? `Duplicate suppressed · ${data.event.id}` : `Dispatched · ${data.event.id} · ${data.topic}`;
     toast(data.duplicate ? "Duplicate suppressed (idempotent)." : "Event transmitted.");
     pushTicker(`TX ${data.event.topic}`);
-    loadDeliveries(true); loadDead(true); loadAudit(true);
+    if (pubBtn) pubBtn.classList.remove("busy");
+    loadDeliveries(true); loadDead(true); loadAudit(true); refreshStats(true);
   } catch (err) {
+    if (pubBtn) pubBtn.classList.remove("busy");
     out.className = "publish-result bad"; out.textContent = err.message;
   }
 }
@@ -343,6 +352,172 @@ function bind() {
   });
 }
 
+/* ---- living tower: HUD, radar scope, activity, TX pulse ---- */
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let scopeSelectedId = null;
+let sweepAngle = -Math.PI / 2;
+let lastStatsAt = 0;
+let statsBusy = false;
+let lastSnapKey = "";
+let lastDeliveredTotal = null;
+const activityData = new Array(48).fill(0);
+
+function animateCount(el, to) {
+  if (!el) return;
+  const from = Number(el.dataset.v || 0);
+  el.dataset.v = to;
+  if (reducedMotion || from === to) { el.textContent = to; return; }
+  const t0 = performance.now(), dur = 650;
+  (function step(t) { const k = Math.min(1, (t - t0) / dur); const e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); })(t0);
+}
+
+function drawActivity() {
+  const c = $("#activity-canvas"); if (!c) return;
+  const ctx = c.getContext("2d"), W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  const cs = getComputedStyle(document.documentElement);
+  const ok = cs.getPropertyValue("--ok").trim() || "#137333";
+  const bad = cs.getPropertyValue("--danger").trim() || "#b3261e";
+  const mut = cs.getPropertyValue("--muted").trim() || "#5a6f64";
+  const max = 3;
+  ctx.beginPath();
+  activityData.forEach((v, i) => { const x = i / (activityData.length - 1) * W; const y = H - 6 - (Math.min(v, max) / max) * (H - 16); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.strokeStyle = mut; ctx.lineWidth = 1.6; ctx.stroke();
+  activityData.forEach((v, i) => { if (!v) return; const x = i / (activityData.length - 1) * W; const y = H - 6 - (Math.min(v, max) / max) * (H - 16); ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 7); ctx.fillStyle = v === 2 ? bad : ok; ctx.fill(); });
+}
+
+function pulseActivity(kind) {
+  activityData.push(kind); activityData.shift();
+  const cap = $("#activity-cap");
+  if (cap) cap.textContent = kind === 2 ? "signal lost · retry scheduled" : "signal locked · leg in flight";
+  drawActivity();
+}
+
+async function refreshStats(force = false) {
+  const now = Date.now();
+  if (statsBusy || (!force && now - lastStatsAt < 1500)) return;
+  statsBusy = true; lastStatsAt = now;
+  try {
+    const s = await api("/api/v1/stats");
+    const eps = s.endpoints ?? endpoints.length;
+    const del = s.deliveries || {};
+    const pending = del.pending || 0, success = del.success || 0, deadN = s.deadLetters ?? del.dead ?? 0;
+    animateCount($("#stat-endpoints"), eps);
+    animateCount($("#stat-pending"), pending);
+    animateCount($("#stat-success"), success);
+    animateCount($("#stat-dead"), deadN);
+    const healthy = endpoints.filter((e) => e.enabled && (e.circuitState || "closed") === "closed").length;
+    const subE = $("#stat-endpoints-sub"); if (subE) subE.textContent = `${endpoints.filter((e) => e.enabled).length} on frequency`;
+    const subP = $("#stat-pending-sub"); if (subP) subP.textContent = pending ? "legs in flight" : "sky is clear";
+    const pct = eps ? Math.round(healthy / eps * 100) : 100;
+    const ring = $("#readiness-ring");
+    if (ring) { const C = 226.2; ring.style.strokeDashoffset = String(C - C * pct / 100); ring.classList.toggle("warn", pct >= 50 && pct < 100); ring.classList.toggle("bad", !!eps && pct < 50); }
+    const pctEl = $("#readiness-pct"); if (pctEl) pctEl.textContent = eps ? pct + "%" : "—";
+    const rt = $("#readiness-title"); if (rt) rt.textContent = !eps ? "No transponders filed" : pct === 100 ? "Tower fully ready" : pct >= 50 ? "Partial coverage" : "Tower degraded";
+    const rs2 = $("#readiness-sub"); if (rs2) rs2.textContent = eps ? `${healthy} of ${eps} transponders healthy` : "file a flight plan to begin";
+    if (lastDeliveredTotal !== null && success > lastDeliveredTotal) pulseActivity(1);
+    else if (lastDeliveredTotal !== null && success < lastDeliveredTotal) pulseActivity(2);
+    lastDeliveredTotal = success;
+  } catch { /* quiet background */ } finally { statsBusy = false; }
+}
+
+function updateHud() {
+  const hc = $("#hud-contacts");
+  if (hc) hc.textContent = `${endpoints.length} CONTACT${endpoints.length === 1 ? "" : "S"}`;
+  const sm = $("#scope-mode");
+  if (sm) sm.textContent = reducedMotion ? "HOLD" : "TRACK";
+  if (reducedMotion) drawScope(0);
+}
+
+function hash01(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; }
+function contactColor(ep) {
+  if (!ep.enabled) return "#8a9a91";
+  const st = ep.circuitState || "closed";
+  if (st === "open") return "#ff5a4d";
+  if (st === "half_open") return "#ffc53d";
+  return "#2ee6a8";
+}
+function contactPos(ep, R, cx, cy) {
+  const ang = hash01(ep.id) * Math.PI * 2;
+  const rad = R * (0.3 + 0.62 * hash01(ep.id + ":r"));
+  return { ang, x: cx + Math.cos(ang) * rad, y: cy + Math.sin(ang) * rad };
+}
+
+function drawScope(t) {
+  const c = $("#scope-canvas"); if (!c) return;
+  const ctx = c.getContext("2d"), W = c.width, H = c.height, cx = W / 2, cy = H / 2, R = W / 2 - 14;
+  const dark = document.documentElement.dataset.theme === "dark";
+  ctx.clearRect(0, 0, W, H);
+  ctx.strokeStyle = dark ? "rgba(120,180,150,.28)" : "rgba(20,70,50,.22)";
+  ctx.lineWidth = 1.4;
+  [0.25, 0.5, 0.75, 1].forEach((f) => { ctx.beginPath(); ctx.arc(cx, cy, R * f, 0, Math.PI * 2); ctx.stroke(); });
+  ctx.beginPath(); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.stroke();
+  ctx.fillStyle = dark ? "rgba(160,200,180,.75)" : "rgba(30,80,60,.7)";
+  ctx.font = "600 17px ui-monospace, monospace"; ctx.textAlign = "center";
+  ctx.fillText("N", cx, cy - R + 22); ctx.fillText("S", cx, cy + R - 8); ctx.fillText("E", cx + R - 14, cy + 6); ctx.fillText("W", cx - R + 14, cy + 6);
+  if (!reducedMotion) sweepAngle += 0.006;
+  const baseA = dark ? 0.2 : 0.12;
+  for (let i = 0; i < 30; i++) {
+    const a0 = sweepAngle - (i + 1) * 0.014, a1 = sweepAngle - i * 0.014;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, a0, a1); ctx.closePath();
+    ctx.fillStyle = `rgba(46,230,168,${baseA * (1 - i / 30)})`; ctx.fill();
+  }
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(sweepAngle) * R, cy + Math.sin(sweepAngle) * R);
+  ctx.strokeStyle = "rgba(46,230,168,.9)"; ctx.lineWidth = 2; ctx.stroke();
+  endpoints.forEach((ep) => {
+    const { ang, x, y } = contactPos(ep, R, cx, cy);
+    let d = (ang - sweepAngle) % (Math.PI * 2); if (d < 0) d += Math.PI * 2;
+    const glow = reducedMotion ? 0.85 : Math.max(0.25, 1 - d / (Math.PI * 2) * 0.75);
+    const col = contactColor(ep);
+    const sel = ep.id === scopeSelectedId;
+    ctx.save(); ctx.globalAlpha = glow;
+    if (!reducedMotion) {
+      const pr = (t / 2200 + hash01(ep.id)) % 1;
+      ctx.beginPath(); ctx.arc(x, y, 4 + pr * 16, 0, 7); ctx.strokeStyle = col; ctx.globalAlpha = glow * (1 - pr) * 0.8; ctx.lineWidth = 1.4; ctx.stroke(); ctx.globalAlpha = glow;
+    }
+    ctx.beginPath(); ctx.arc(x, y, sel ? 6 : 4.5, 0, 7); ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = sel ? 16 : 9; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(ang) * 16, y + Math.sin(ang) * 16); ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.font = "700 15px ui-monospace, monospace";
+    ctx.fillStyle = dark ? "rgba(220,245,232,.95)" : "rgba(10,50,35,.9)";
+    ctx.textAlign = "center";
+    const lx = Math.max(36, Math.min(W - 36, x + Math.cos(ang) * 30));
+    const ly = Math.max(20, Math.min(H - 12, y + Math.sin(ang) * 30));
+    ctx.fillText(callsign(ep.id), lx, ly + 5);
+    ctx.restore();
+  });
+  if (!reducedMotion) requestAnimationFrame(drawScope);
+}
+
+function bindScopeClick() {
+  const c = $("#scope-canvas"); if (!c) return;
+  c.addEventListener("click", (ev) => {
+    const r = c.getBoundingClientRect();
+    const x = (ev.clientX - r.left) / r.width * c.width, y = (ev.clientY - r.top) / r.height * c.height;
+    const cx = c.width / 2, cy = c.height / 2, R = c.width / 2 - 14;
+    let best = null, bd = 1e9;
+    endpoints.forEach((ep) => { const p = contactPos(ep, R, cx, cy); const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = ep; } });
+    if (best && bd < 42) selectEndpoint(best.id);
+  });
+}
+bindScopeClick();
+if (!reducedMotion) requestAnimationFrame(drawScope);
+
+function tickClock() {
+  const s = new Date().toLocaleTimeString([], { hour12: false });
+  const a = $("#live-clock"); if (a) a.textContent = s;
+  const b = $("#hud-clock"); if (b) b.textContent = s;
+}
+tickClock(); setInterval(tickClock, 1000);
+
+function playTxPulse() {
+  pulseActivity(1);
+  const panel = $("#tx-panel"), meter = $("#tx-meter"), map = document.querySelector(".route-map"), rs = $("#route-state");
+  if (panel) { panel.classList.remove("firing"); void panel.offsetWidth; panel.classList.add("firing"); setTimeout(() => panel.classList.remove("firing"), 750); }
+  if (map) { map.classList.remove("firing"); void map.offsetWidth; map.classList.add("firing"); setTimeout(() => map.classList.remove("firing"), 1300); }
+  if (meter) { meter.textContent = "TRANSMITTING"; meter.classList.add("firing"); setTimeout(() => { meter.textContent = "READY"; meter.classList.remove("firing"); }, 1400); }
+  if (rs) { rs.textContent = "TX IN PROGRESS"; rs.classList.add("live"); }
+}
+
 async function init() {
   bind();
   try {
@@ -352,5 +527,8 @@ async function init() {
   await loadEndpoints();
   await Promise.allSettled([loadDead(true), loadAudit(true)]);
   connectStream();
+  refreshStats(true);
+  drawActivity();
+  if (reducedMotion) drawScope(0);
 }
 init();
