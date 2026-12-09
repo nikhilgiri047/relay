@@ -1,0 +1,82 @@
+# Relay
+
+Relay is a small, self-hosted webhook delivery engine. It takes an event, fans it out to subscribed HTTP endpoints, signs every POST with Standard Webhooks HMAC-SHA256 headers, retries with exponential backoff and full jitter, trips a per-endpoint circuit breaker on repeated failures, and parks exhausted attempts in a dead-letter vault for replay. A built-in control-tower UI shows the live delivery feed over SSE.
+
+## Why this shape
+
+A delivery engine is only useful when you can see what happened to each leg. Relay keeps the whole path in one process — publish, dispatch, worker, audit, and a live SSE ticker — so a local run or a single container is enough to inspect and replay failures. The project is intentionally zero-dependency and Node-native (built-in `node:http`, `node:sqlite`, `node:test`) because the delivery logic is the product, not a framework.
+
+## Quick start
+
+Requirements: Node.js 22+ (uses the built-in `node:sqlite` module).
+
+```bash
+cd relay
+npm test          # 22 tests, node --test
+npm run lint      # node --check on src + static
+npm start         # serves http://127.0.0.1:8000
+```
+
+On first start Relay creates `data/relay.db` (SQLite, WAL mode), generates a local signing pepper in `data/.pepper` if `RELAY_PEPPER` is not set, and seeds two demo endpoints plus one sample event so the UI has something to show. Seeding is skipped when endpoints already exist.
+
+Open `http://127.0.0.1:8000/` for the control-tower UI. The API lives under `/api/v1`.
+
+## CLI
+
+```bash
+node src/main.js serve [--port 8000] [--host 127.0.0.1]
+node src/main.js seed [--actor cli]
+node src/main.js endpoints
+node src/main.js publish --topic order.paid --payload '{"order":"o_1"}' [--idempotency key]
+node src/main.js deliveries [--status dead] [--limit 20]
+node src/main.js keys create --name ops --scope admin|sdk
+node src/main.js keys list
+node src/main.js keys revoke <id>
+```
+
+## Configuration
+
+| Env var | Default | Meaning |
+|---|---:|---|
+| `RELAY_PORT` | `8000` | Listen port |
+| `RELAY_HOST` | `127.0.0.1` | Bind address (set `0.0.0.0` in a container) |
+| `RELAY_DATA_DIR` | `data` | Data directory |
+| `RELAY_DATABASE` | `<data>/relay.db` | SQLite file path |
+| `RELAY_PEPPER` | generated/stored in `data/.pepper` | Pepper for API-key digests |
+| `RELAY_RATE_LIMIT` | `600` | Requests per minute (token bucket) |
+| `RELAY_MAX_BODY_BYTES` | `1000000` | Max JSON body size |
+| `RELAY_SEED_DEMO` | `true` | Seed demo endpoints on an empty store |
+| `RELAY_WORKER` | `true` | Run the delivery worker in-process |
+| `RELAY_WORKER_POLL` | `0.5` | Worker poll interval (seconds) |
+| `RELAY_CORS_ORIGINS` | empty | Comma-separated allowed CORS origins |
+
+## Auth model
+
+- **Open dev mode** (default when no API keys exist): requests are accepted and attributed as `open-dev` so local use is frictionless.
+- **Key-required mode** (after the first key is created): requests must send `X-API-Key: <key>` or `Authorization: Bearer <key>`. Scopes: `sdk` (publish/read) and `admin` (endpoint/key management, replay, delete). Keys are shown once at creation; only a SHA-256 peppered digest is stored.
+
+## Docker
+
+A `Dockerfile` and `docker-compose.yml` are provided. Docker was **not available on the development machine**, so the image build was not executed here; the files follow the same Node 22 / `data` volume layout used locally.
+
+```bash
+docker compose up --build
+# UI: http://127.0.0.1:8000
+```
+
+## Docs
+
+- [`docs/DESIGN.md`](docs/DESIGN.md) — problem, research, state of the art, and trade-offs
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — modules and data flow
+- [`docs/API.md`](docs/API.md) — HTTP API
+- [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) — measured numbers and method
+
+## Tests and checks
+
+```bash
+npm test          # node --no-warnings --test "tests/*.test.js"  (22 tests)
+npm run lint      # node --check src/main.js && node --check src/app.js && node --check static/app.js
+node --no-warnings scripts/benchmark.js
+```
+
+CI (`.github/workflows/ci.yml`) runs lint and the test suite on Node 22.

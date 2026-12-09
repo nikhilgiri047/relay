@@ -1,0 +1,23 @@
+services:
+  relay:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      RELAY_HOST: 0.0.0.0
+      RELAY_PORT: "8000"
+      RELAY_DATA_DIR: /app/data
+      RELAY_SEED_DEMO: "true"
+      RELAY_WORKER: "true"
+    volumes:
+      - relay-data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  relay-data:

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <title>Relay — control tower</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="tower-bar">
+    <div class="brand">
+      <svg class="beacon" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <circle cx="16" cy="16" r="3.2" fill="currentColor"/>
+        <path d="M16 4a12 12 0 0 1 12 12M16 28A12 12 0 0 1 4 16M16 9.5A6.5 6.5 0 0 1 22.5 16M16 22.5A6.5 6.5 0 0 1 9.5 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <div class="brand-text">
+        <span class="brand-name">RELAY</span>
+        <span class="brand-sub">control tower · webhook delivery</span>
+      </div>
+    </div>
+
+    <div class="live-strip" aria-label="Live delivery ticker">
+      <span class="live-dot" id="live-dot" title="Stream status"></span>
+      <span class="live-label" id="live-label">connecting…</span>
+      <div class="ticker" id="ticker" aria-live="off"></div>
+    </div>
+
+    <div class="tower-actions">
+      <span class="auth-badge" id="auth-badge">open dev</span>
+      <button id="shortcuts-btn" class="icon-btn" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">?</button>
+      <button id="theme-toggle" class="icon-btn" aria-label="Toggle colour theme" title="Toggle theme (t)">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5 5 0 0 1-4.9 3.86 5 5 0 0 1-5-5 5 5 0 0 1 3.86-4.9A9.1 9.1 0 0 0 12 3Z" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="flight-path" aria-hidden="true"><span class="plane">✈</span></div>
+
+  <div class="shell">
+    <aside class="transponder-rail" aria-label="Endpoints">
+      <div class="rail-head">
+        <h2>Transponders</h2>
+        <span class="rail-count" id="endpoint-count"></span>
+      </div>
+      <input id="search" type="search" placeholder="Search transponders  ( / )" aria-label="Search endpoints" />
+      <ul id="endpoint-list" class="transponder-list" role="listbox" aria-label="Endpoints"></ul>
+      <button id="new-endpoint-btn" class="btn btn-beacon">+ Flight plan</button>
+    </aside>
+
+    <main id="main" class="stage" tabindex="-1">
+      <section id="empty-state" class="empty">
+        <svg class="empty-radar" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+          <circle cx="60" cy="60" r="52"/><circle cx="60" cy="60" r="34"/><circle cx="60" cy="60" r="16"/>
+          <path d="M60 60 L104 28"/><circle cx="88" cy="42" r="4" fill="currentColor"/><circle cx="38" cy="78" r="3" fill="currentColor"/>
+        </svg>
+        <h1>No transponder selected</h1>
+        <p>Pick a transponder on the left, or file a new flight plan. Publishes, delivery ladders and the dead-letter vault live here.</p>
+        <div class="empty-keys">
+          <kbd>j</kbd>/<kbd>k</kbd> navigate &nbsp; <kbd>/</kbd> search &nbsp; <kbd>t</kbd> theme &nbsp; <kbd>p</kbd> transmit &nbsp; <kbd>?</kbd> help
+        </div>
+      </section>
+
+      <section id="endpoint-detail" class="endpoint-detail" hidden>
+        <header class="detail-head">
+          <div class="detail-title">
+            <span class="callsign" id="endpoint-callsign"></span>
+            <h1 id="endpoint-name"></h1>
+            <p class="endpoint-url mono" id="endpoint-url"></p>
+            <div class="tag-row" id="endpoint-topics"></div>
+          </div>
+          <div class="detail-actions">
+            <label class="toggle">
+              <input type="checkbox" id="enabled-toggle" />
+              <span class="toggle-pill"></span>
+              <span>On frequency</span>
+            </label>
+            <span class="circuit-badge" id="circuit-badge">closed</span>
+            <button id="delete-endpoint-btn" class="btn btn-ghost btn-sm">Ground</button>
+          </div>
+        </header>
+
+        <p class="endpoint-description" id="endpoint-description"></p>
+
+        <div class="grid-2">
+          <section class="panel transmit-pad">
+            <header class="panel-head"><span class="strip-label">TX · Transmit</span></header>
+            <div class="field">
+              <label for="event-topic">Route / topic</label>
+              <input id="event-topic" value="user.created" />
+            </div>
+            <div class="field">
+              <label for="event-payload">Cargo (JSON payload)</label>
+              <textarea id="event-payload" rows="5" spellcheck="false">{ "id": "u_42", "email": "demo@example.com" }</textarea>
+            </div>
+            <div class="field">
+              <label for="event-idempotency">Flight-ref / idempotency key (optional)</label>
+              <input id="event-idempotency" placeholder="idem_…" />
+            </div>
+            <button id="publish-btn" class="btn btn-transmit">Transmit ▸</button>
+            <div id="publish-result" class="publish-result"></div>
+          </section>
+
+          <section class="panel settings-pad">
+            <header class="panel-head">
+              <span class="strip-label">Flight plan · Settings</span>
+              <button id="save-endpoint-btn" class="btn btn-beacon btn-sm">File plan</button>
+            </header>
+            <div class="field">
+              <label for="ep-url">Destination URL</label>
+              <input id="ep-url" />
+            </div>
+            <div class="field">
+              <label for="ep-description">Remarks</label>
+              <input id="ep-description" />
+            </div>
+            <div class="field">
+              <label for="ep-secret">Signing secret (whsec_…)</label>
+              <input id="ep-secret" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="ep-topics">Routes served (comma separated)</label>
+              <input id="ep-topics" />
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="ep-timeout">Timeout (s)</label>
+                <input id="ep-timeout" type="number" min="1" max="60" />
+              </div>
+              <div class="field">
+                <label for="ep-max-attempts">Max legs (attempts)</label>
+                <input id="ep-max-attempts" type="number" min="1" max="50" />
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="panel ladder-panel">
+          <header class="panel-head">
+            <span class="strip-label">Delivery ladder</span>
+            <span class="panel-tools">
+              <select id="delivery-status-filter" aria-label="Filter deliveries by status">
+                <option value="">all legs</option>
+                <option value="pending">pending</option>
+                <option value="success">success</option>
+                <option value="failed">failed</option>
+                <option value="dead">dead</option>
+              </select>
+              <button id="refresh-deliveries" class="btn btn-ghost btn-sm">Rescan</button>
+            </span>
+          </header>
+          <ul id="delivery-list" class="ladder"></ul>
+        </section>
+      </section>
+    </main>
+
+    <aside class="vault-rail" aria-label="Dead letters and audit">
+      <section class="panel vault">
+        <header class="panel-head">
+          <span class="strip-label">Dead-letter vault</span>
+          <button id="refresh-dead" class="btn btn-ghost btn-sm">Rescan</button>
+        </header>
+        <ul id="dead-list" class="vault-list"></ul>
+      </section>
+      <section class="panel tape-panel">
+        <header class="panel-head">
+          <span class="strip-label">Tower tape · Audit</span>
+          <button id="refresh-audit" class="btn btn-ghost btn-sm">Rescan</button>
+        </header>
+        <ul id="audit-list" class="tape-list"></ul>
+      </section>
+    </aside>
+  </div>
+
+  <dialog id="shortcuts-dialog" class="dialog">
+    <form method="dialog">
+      <h2>Tower frequencies</h2>
+      <dl class="shortcut-list">
+        <dt><kbd>j</kbd> / <kbd>↓</kbd></dt><dd>Next transponder</dd>
+        <dt><kbd>k</kbd> / <kbd>↑</kbd></dt><dd>Previous transponder</dd>
+        <dt><kbd>/</kbd></dt><dd>Focus search</dd>
+        <dt><kbd>p</kbd></dt><dd>Transmit sample event</dd>
+        <dt><kbd>t</kbd></dt><dd>Toggle theme</dd>
+        <dt><kbd>?</kbd></dt><dd>This card</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Close dialog</dd>
+      </dl>
+      <button class="btn btn-beacon" value="close">Close</button>
+    </form>
+  </dialog>
+
+  <dialog id="new-endpoint-dialog" class="dialog">
+    <form id="new-endpoint-form" method="dialog">
+      <h2>File a flight plan</h2>
+      <div class="field">
+        <label for="ne-id">Callsign / ID</label>
+        <input id="ne-id" required pattern="[a-z0-9][a-z0-9._-]{0,63}" placeholder="billing-hook" />
+      </div>
+      <div class="field">
+        <label for="ne-url">Destination URL</label>
+        <input id="ne-url" required placeholder="https://example.com/webhook" />
+      </div>
+      <div class="field">
+        <label for="ne-description">Remarks</label>
+        <textarea id="ne-description" rows="2"></textarea>
+      </div>
+      <div class="field">
+        <label for="ne-secret">Signing secret</label>
+        <input id="ne-secret" autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="ne-topics">Routes served (comma separated, * for all)</label>
+        <input id="ne-topics" value="*" />
+      </div>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" type="button" id="ne-cancel">Cancel</button>
+        <button class="btn btn-beacon" type="submit">File plan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
