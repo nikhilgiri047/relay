@@ -1,5 +1,10 @@
 # Relay
 
+![tests](https://img.shields.io/badge/tests-22%20passing-brightgreen)
+![runtime deps](https://img.shields.io/badge/runtime%20deps-0-blue)
+![network](https://img.shields.io/badge/network-offline-lightgrey)
+![license](https://img.shields.io/badge/license-MIT-green)
+
 Relay is a small, self-hosted webhook delivery engine. It takes an event, fans it out to subscribed HTTP endpoints, signs every POST with Standard Webhooks HMAC-SHA256 headers, retries with exponential backoff and full jitter, trips a per-endpoint circuit breaker on repeated failures, and parks exhausted attempts in a dead-letter vault for replay. A built-in control-tower UI shows the live delivery feed over SSE.
 
 ## Why this shape
