@@ -1,15 +1,13 @@
 # Relay
 
+Self-hosted webhook delivery engine. Built for developers who need to deliver events to HTTP endpoints with retries, circuit breakers, and dead-letter replay — all in one process.
+
 ![tests](https://img.shields.io/badge/tests-22%20passing-brightgreen)
 ![runtime deps](https://img.shields.io/badge/runtime%20deps-0-blue)
 ![network](https://img.shields.io/badge/network-offline-lightgrey)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
 Relay is a small, self-hosted webhook delivery engine. It takes an event, fans it out to subscribed HTTP endpoints, signs every POST with Standard Webhooks HMAC-SHA256 headers, retries with exponential backoff and full jitter, trips a per-endpoint circuit breaker on repeated failures, and parks exhausted attempts in a dead-letter vault for replay. A built-in control-tower UI shows the live delivery feed over SSE.
-
-## Why this shape
-
-A delivery engine is only useful when you can see what happened to each leg. Relay keeps the whole path in one process — publish, dispatch, worker, audit, and a live SSE ticker — so a local run or a single container is enough to inspect and replay failures. The project is intentionally zero-dependency and Node-native (built-in `node:http`, `node:sqlite`, `node:test`) because the delivery logic is the product, not a framework.
 
 ## Quick start
 
@@ -22,9 +20,28 @@ npm run lint      # node --check on src + static
 npm start         # serves http://127.0.0.1:8000
 ```
 
-On first start Relay creates `data/relay.db` (SQLite, WAL mode), generates a local signing pepper in `data/.pepper` if `RELAY_PEPPER` is not set, and seeds two demo endpoints plus one sample event so the UI has something to show. Seeding is skipped when endpoints already exist.
+Expected: a local server starts on port 8000 with a control-tower UI showing demo endpoints and a sample event.
 
-Open `http://127.0.0.1:8000/` for the control-tower UI. The API lives under `/api/v1`.
+## Why it exists
+
+A delivery engine is only useful when you can see what happened to each leg. Relay keeps the whole path in one process — publish, dispatch, worker, audit, and a live SSE ticker — so a local run or a single container is enough to inspect and replay failures. The project is intentionally zero-dependency and Node-native (built-in `node:http`, `node:sqlite`, `node:test`) because the delivery logic is the product, not a framework.
+
+## Who it's for
+
+- Teams needing webhook delivery without a SaaS subscription
+- Developers building event-driven systems locally
+- Anyone who wants to inspect and replay failed deliveries
+- Teams who need HMAC-SHA256 signing with Standard Webhooks format
+
+## Key features
+
+- HMAC-SHA256 signing with Standard Webhooks headers
+- Exponential backoff with full jitter
+- Per-endpoint circuit breaker on repeated failures
+- Dead-letter vault with replay capability
+- Live delivery feed over SSE
+- Zero dependencies, Node-native (built-in `node:http`, `node:sqlite`, `node:test`)
+- Open dev mode and key-required auth modes
 
 ## CLI
 
@@ -69,26 +86,21 @@ docker compose up --build
 # UI: http://127.0.0.1:8000
 ```
 
-## Docs
+## Documentation
 
 - [`docs/DESIGN.md`](docs/DESIGN.md) — problem, research, state of the art, and trade-offs
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — modules and data flow
 - [`docs/API.md`](docs/API.md) — HTTP API
 - [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) — measured numbers and method
 
-## Tests and checks
-
-```bash
-npm test          # node --no-warnings --test "tests/*.test.js"  (22 tests)
-npm run lint      # node --check src/main.js && node --check src/app.js && node --check static/app.js
-node --no-warnings scripts/benchmark.js
-```
-
-CI (`.github/workflows/ci.yml`) runs lint and the test suite on Node 22.
-
-
 ## Contributing
+
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Security
+
 See [SECURITY.md](SECURITY.md).
+
+## License
+
+MIT
