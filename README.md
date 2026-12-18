@@ -85,3 +85,10 @@ node --no-warnings scripts/benchmark.js
 ```
 
 CI (`.github/workflows/ci.yml`) runs lint and the test suite on Node 22.
+
+
+## Contributing
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Security
+See [SECURITY.md](SECURITY.md).
