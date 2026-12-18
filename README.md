@@ -101,6 +101,17 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 See [SECURITY.md](SECURITY.md).
 
+
+## Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=nikhilgiri047/relay&type=Date)](https://star-history.com/#nikhilgiri047/relay&Date)
+
+
+## Badges
+
+![stars](https://img.shields.io/github/stars/nikhilgiri047/relay?style=social)
+![forks](https://img.shields.io/github/forks/nikhilgiri047/relay?style=social)
+![license](https://img.shields.io/github/license/nikhilgiri047/relay)
 ## License
 
 MIT
