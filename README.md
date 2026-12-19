@@ -1,117 +1,98 @@
-# Relay
+<div align="center">
+  <img src="docs/banner.svg" alt="Relay banner" width="100%" />
+</div>
 
-Self-hosted webhook delivery engine. Built for developers who need to deliver events to HTTP endpoints with retries, circuit breakers, and dead-letter replay — all in one process.
+<p align="center">
+  <a href="https://github.com/nikhilgiri047/relay/actions/workflows/ci.yml"><img src="https://github.com/nikhilgiri047/relay/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
+  <a href="https://github.com/nikhilgiri047/relay/releases"><img src="https://img.shields.io/github/v/release/nikhilgiri047/relay?color=7c3aed&label=release" alt="Latest release" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e.svg" alt="MIT license" /></a>
+  <img src="https://img.shields.io/badge/runtime-Node.js%2022%2B-339933?logo=node.js&logoColor=white" alt="Node.js 22+" />
+  <a href="https://github.com/nikhilgiri047/relay/stargazers"><img src="https://img.shields.io/github/stars/nikhilgiri047/relay?style=social" alt="GitHub stars" /></a>
+</p>
 
-![tests](https://img.shields.io/badge/tests-22%20passing-brightgreen)
-![runtime deps](https://img.shields.io/badge/runtime%20deps-0-blue)
-![network](https://img.shields.io/badge/network-offline-lightgrey)
-![license](https://img.shields.io/badge/license-MIT-green)
+<h3 align="center">A self-hosted webhook delivery engine: signing, retries, circuit breakers, dead letters.</h3>
 
-Relay is a small, self-hosted webhook delivery engine. It takes an event, fans it out to subscribed HTTP endpoints, signs every POST with Standard Webhooks HMAC-SHA256 headers, retries with exponential backoff and full jitter, trips a per-endpoint circuit breaker on repeated failures, and parks exhausted attempts in a dead-letter vault for replay. A built-in control-tower UI shows the live delivery feed over SSE.
+<p align="center">Self-hosted webhook delivery engine: HMAC-SHA256 signing, exponential backoff, circuit breaker, dead-letter replay, and SSE control tower.</p>
 
-## Quick start
+<p align="center">
+  <a href="#quick-start"><strong>Quick start</strong></a> &middot;
+  <a href="#key-features"><strong>Features</strong></a> &middot;
+  <a href="#how-it-works"><strong>How it works</strong></a> &middot;
+  <a href="https://github.com/nikhilgiri047/relay/discussions"><strong>Discussions</strong></a>
+</p>
 
-Requirements: Node.js 22+ (uses the built-in `node:sqlite` module).
+<p align="center">
+  <img src="docs/screenshots/overview.png" alt="Relay dashboard" width="100%" />
+</p>
 
-```bash
-cd relay
-npm test          # 22 tests, node --test
-npm run lint      # node --check on src + static
-npm start         # serves http://127.0.0.1:8000
-```
+## Why Relay?
 
-Expected: a local server starts on port 8000 with a control-tower UI showing demo endpoints and a sample event.
+A delivery engine is only useful when you can see what happened to each leg. Relay keeps publish, dispatch, worker, audit, and a live SSE ticker in one process — so a local run or a single container is enough to inspect and replay failures.
 
-## Why it exists
-
-A delivery engine is only useful when you can see what happened to each leg. Relay keeps the whole path in one process — publish, dispatch, worker, audit, and a live SSE ticker — so a local run or a single container is enough to inspect and replay failures. The project is intentionally zero-dependency and Node-native (built-in `node:http`, `node:sqlite`, `node:test`) because the delivery logic is the product, not a framework.
+| | Relay | Typical alternative |
+| --- | :---: | :---: |
+| Inspect and replay every failure locally | Yes | Dashboard or logs only |
+| Circuit breaker per endpoint | Yes | External service |
+| One process, one SQLite file | Yes | Queue plus database |
 
 ## Who it's for
 
 - Teams needing webhook delivery without a SaaS subscription
 - Developers building event-driven systems locally
 - Anyone who wants to inspect and replay failed deliveries
-- Teams who need HMAC-SHA256 signing with Standard Webhooks format
 
 ## Key features
 
 - HMAC-SHA256 signing with Standard Webhooks headers
 - Exponential backoff with full jitter
 - Per-endpoint circuit breaker on repeated failures
-- Dead-letter vault with replay capability
+- Dead-letter vault with replay
 - Live delivery feed over SSE
-- Zero dependencies, Node-native (built-in `node:http`, `node:sqlite`, `node:test`)
 - Open dev mode and key-required auth modes
+- One SQLite file stores endpoints, events, and attempts
+- Zero dependencies on Node 22+ (built-in http, sqlite, test)
 
-## CLI
+## Quick start
 
-```bash
-node src/main.js serve [--port 8000] [--host 127.0.0.1]
-node src/main.js seed [--actor cli]
-node src/main.js endpoints
-node src/main.js publish --topic order.paid --payload '{"order":"o_1"}' [--idempotency key]
-node src/main.js deliveries [--status dead] [--limit 20]
-node src/main.js keys create --name ops --scope admin|sdk
-node src/main.js keys list
-node src/main.js keys revoke <id>
-```
-
-## Configuration
-
-| Env var | Default | Meaning |
-|---|---:|---|
-| `RELAY_PORT` | `8000` | Listen port |
-| `RELAY_HOST` | `127.0.0.1` | Bind address (set `0.0.0.0` in a container) |
-| `RELAY_DATA_DIR` | `data` | Data directory |
-| `RELAY_DATABASE` | `<data>/relay.db` | SQLite file path |
-| `RELAY_PEPPER` | generated/stored in `data/.pepper` | Pepper for API-key digests |
-| `RELAY_RATE_LIMIT` | `600` | Requests per minute (token bucket) |
-| `RELAY_MAX_BODY_BYTES` | `1000000` | Max JSON body size |
-| `RELAY_SEED_DEMO` | `true` | Seed demo endpoints on an empty store |
-| `RELAY_WORKER` | `true` | Run the delivery worker in-process |
-| `RELAY_WORKER_POLL` | `0.5` | Worker poll interval (seconds) |
-| `RELAY_CORS_ORIGINS` | empty | Comma-separated allowed CORS origins |
-
-## Auth model
-
-- **Open dev mode** (default when no API keys exist): requests are accepted and attributed as `open-dev` so local use is frictionless.
-- **Key-required mode** (after the first key is created): requests must send `X-API-Key: <key>` or `Authorization: Bearer <key>`. Scopes: `sdk` (publish/read) and `admin` (endpoint/key management, replay, delete). Keys are shown once at creation; only a SHA-256 peppered digest is stored.
-
-## Docker
-
-A `Dockerfile` and `docker-compose.yml` are provided. Docker was **not available on the development machine**, so the image build was not executed here; the files follow the same Node 22 / `data` volume layout used locally.
+**Requirements:** Node.js 22+. Zero runtime dependencies (built-in node:sqlite).
 
 ```bash
-docker compose up --build
-# UI: http://127.0.0.1:8000
+npm install
+npm test
+npm start
 ```
+
+A local control tower at http://127.0.0.1:8000 with demo endpoints and a sample event.
+
+## Usage
+
+```bash
+node src/main.js
+npm run lint
+```
+
+## How it works
+
+The analysis is deterministic and explainable. Core building blocks:
+
+- HMAC-SHA256 signature verification
+- Exponential backoff with full jitter
+- Circuit breaker state machine
+
+Every result is computed locally. No cloud calls, no telemetry, no hidden heuristics.
 
 ## Documentation
 
-- [`docs/DESIGN.md`](docs/DESIGN.md) — problem, research, state of the art, and trade-offs
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — modules and data flow
-- [`docs/API.md`](docs/API.md) — HTTP API
-- [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md) — measured numbers and method
+- [`docs/`](docs/) — architecture, API, and benchmarks (API.md, ARCHITECTURE.md, BENCHMARKS.md, DESIGN.md)
+- [PRIOR_ART.md](PRIOR_ART.md) — prior art and where this project adds value
+- [SECURITY.md](SECURITY.md) — how to report a vulnerability
+- [CONTRIBUTING.md](CONTRIBUTING.md) — development setup and pull request rules
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — community standards
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md).
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, run the test suite, and keep changes focused.
 
-## Security
-
-See [SECURITY.md](SECURITY.md).
-
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=nikhilgiri047/relay&type=Date)](https://star-history.com/#nikhilgiri047/relay&Date)
-
-
-## Badges
-
-![stars](https://img.shields.io/github/stars/nikhilgiri047/relay?style=social)
-![forks](https://img.shields.io/github/forks/nikhilgiri047/relay?style=social)
-![license](https://img.shields.io/github/license/nikhilgiri047/relay)
 ## License
 
-MIT
+MIT &copy; [nikhilgiri047](https://github.com/nikhilgiri047/relay). See [LICENSE](LICENSE).

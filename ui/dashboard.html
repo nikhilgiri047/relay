@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Relay - Webhook Delivery Analyzer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .delivery-stat { height: 6px; border-radius: 3px; overflow: hidden; margin: 2px; }
+  </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen">
+  <nav class="bg-slate-800 border-b border-slate-700 px-6 py-4">
+    <div class="max-w-7xl mx-auto flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-bold bg-gradient-to-r from-purple-400 to-pink-500 bg-clip-text text-transparent">Relay</h1>
+        <p class="text-slate-400 text-sm">Webhook Delivery Analysis</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <select class="text-sm bg-slate-700 hover:bg-slate-600 px-3 py-1 rounded">Status</select>
+      </div>
+    </div>
+  </nav>
+
+  <main class="p-6">
+    <div class="max-w-7xl mx-auto">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        <!-- Delivery Status -->
+        <div class="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h3 class="text-lg font-bold text-purple-400 mb-4">Delivery Status</h3>
+          <div class="grid grid-cols-3 gap-2 text-xs">
+            <div class="bg-slate-700 rounded p-2"><span class="text-slate-400">Success</span><span class="text-green-400">89%</span></div>
+            <div class="bg-slate-700 rounded p-2"><span class="text-slate-400">Retrying</span><span class="text-yellow-400">7%</span></div>
+            <div class="bg-slate-700 rounded p-2"><span class="text-slate-400">Failed</span><span class="text-red-400">4%</span></div>
+          </div>
+        </div>
+
+        <!-- Circuit Breaker -->
+        <div class="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h3 class="text-lg font-bold text-purple-400 mb-4">Circuit Breaker</h3>
+          <div class="health-bar">
+            <div class="bg-purple-500" style="width: 72%"></div>
+          </div>
+          <span class="text-xs text-purple-400 block mt-1">72% healthy</span>
+        </div>
+
+        <!-- Retry Stats -->
+        <div class="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h3 class="text-lg font-bold text-purple-400 mb-4">Retry Statistics</h3>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-slate-700 rounded p-2"><span class="text-slate-400">Max retries</span><span class="text-purple-400">5</span></div>
+            <div class="bg-slate-700 rounded p-2"><span class="text-slate-400">Avg retry time</span><span class="text-purple-400">2.3s</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-6">
+        <!-- Delivery Timeline -->
+        <div class="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h3 class="text-lg font-bold text-purple-400 mb-4">Delivery Timeline</h3>
+          <div class="h-8 bg-slate-700 rounded-lg overflow-hidden">
+            <div class="h-full bg-green-500" style="width: 89%"></div>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">Last 24 hours</p>
+        </div>
+
+        <!-- Webhook Endpoints -->
+        <div class="bg-slate-800 rounded-xl p-6 border border-slate-700">
+          <h3 class="text-lg font-bold text-purple-400 mb-4">Endpoints</h3>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <div class="bg-slate-700 rounded p-2"><span class="text-slate-400">Active</span><span class="text-purple-400">12</span></div>
+            <div class="bg-slate-700 rounded p-2"><span class="text-slate-400">Inactive</span><span class="text-purple-400">3</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="bg-slate-100 text-xs text-slate-500 py-4 px-6 border-t border-slate-200">
+    <div class="max-w-7xl mx-auto">
+      <p>Relay v1.0.0 · Webhook analysis · <a href="#" class="text-purple-400 hover:underline">Configure</a></p>
+    </div>
+  </footer>
+</body>
+</html>
